@@ -10,7 +10,6 @@ layout(std140) uniform DynamicTransforms {
     vec3 ModelOffset;
 };
 
-uniform sampler2D Sampler0;
 
 layout(location = 0) in vec2 texCoord0;
 layout(location = 1) in vec4 vertexColor;

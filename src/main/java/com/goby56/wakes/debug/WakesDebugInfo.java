@@ -3,9 +3,9 @@ package com.goby56.wakes.debug;
 import com.goby56.wakes.config.WakesConfig;
 import com.goby56.wakes.render.WakeTextureAtlas;
 import com.goby56.wakes.simulation.WakeHandler;
+import net.minecraft.client.gui.components.debug.DebugGroup;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jetbrains.annotations.Nullable;
@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class WakesDebugInfo implements DebugScreenEntry {
+    private static final DebugGroup WAKES_GROUP = DebugGroup.Builder.titled("Wakes").withAccentColor(0x55AAFF).build();
+
     // Accumulated each tick; reset to 0 at the start of each tick
     public static double nodeLogicTime = 0;
     public static double atlasWriteTime = 0;
@@ -75,7 +77,7 @@ public class WakesDebugInfo implements DebugScreenEntry {
     public void display(DebugScreenDisplayer debugScreenDisplayer, @Nullable Level level, @Nullable LevelChunk levelChunk, @Nullable LevelChunk levelChunk2) {
         if (level == null) return;
         if (WakesConfig.disableMod) {
-            debugScreenDisplayer.addLine("[Wakes] Mod disabled!");
+            debugScreenDisplayer.addToGroup(WAKES_GROUP, "[Wakes] Mod disabled!");
             return;
         }
 
@@ -84,7 +86,7 @@ public class WakesDebugInfo implements DebugScreenEntry {
         var wh = WakeHandler.getInstance();
         if (wh.isPresent()) atlasUsed = wh.get().textureAtlas.occupiedCount();
 
-        debugScreenDisplayer.addToGroup(Identifier.fromNamespaceAndPath("wakes", "debug_category"),
+        debugScreenDisplayer.addToGroup(WAKES_GROUP,
                 List.of(
                         String.format("[Wakes] %d quads (%d nodes total), %d splash plane%s",
                                 visibleNodes, totalNodes, splashPlanes, splashPlanes == 1 ? "" : "s"),

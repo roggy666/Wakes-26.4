@@ -11,15 +11,17 @@ import com.goby56.wakes.render.SplashPlaneRenderer;
 import com.goby56.wakes.render.WakeRenderer;
 import com.goby56.wakes.render.WakeTextureAtlas;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.oit.OitPipelineSet;
+import net.minecraft.client.renderer.oit.OitStage;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.core.Registry;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import eu.midnightdust.lib.config.MidnightConfig;
 import net.fabricmc.api.ClientModInitializer;
@@ -32,8 +34,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.api.v0.IrisProgram;
-import net.minecraft.client.gui.components.debug.DebugScreenEntries;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -41,6 +42,11 @@ import net.minecraft.server.packs.PackType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.jspecify.annotations.Nullable;
+
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 public class WakesClient implements ClientModInitializer {
@@ -49,17 +55,22 @@ public class WakesClient implements ClientModInitializer {
 	public static ModMetadata METADATA;
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 	public static boolean areShadersEnabled = false;
-	public static final RenderPipeline GUI_HSV_PIPELINE = RenderPipelines.register(
-			RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
-					.withLocation(Identifier.fromNamespaceAndPath("wakes", "pipeline/gui_hsv"))
-					.withFragmentShader(Identifier.fromNamespaceAndPath("wakes", "gui_hsv"))
-					.build()
-	);
+	public static final RenderPipeline GUI_HSV_PIPELINE = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+			.withBindGroupLayout(BindGroupLayouts.PROJECTION)
+			.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+			.withPrimitiveTopology(PrimitiveTopology.QUADS)
+			.withVertexShader("core/position_tex_color")
+			.withFragmentShader(Identifier.fromNamespaceAndPath("wakes", "gui_hsv"))
+			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+			.withLocation(Identifier.fromNamespaceAndPath("wakes", "pipeline/gui_hsv"))
+			.build();
+	public static final GuiPipeline GUI_HSV = GuiPipeline.of(() -> GUI_HSV_PIPELINE);
 
 	// Pass 1: render all alpha values to color buffer, no depth write — faint wakes remain visible
-	public static final RenderPipeline WAKE_COLOR_PIPELINE = buildWakeColorPipeline();
+	public static final RenderPipeline WAKE_COLOR_PIPELINE = buildWakeColorPipeline(null);
 	// Used instead of pass 1 when "Improved Transparency" (OIT) is on, see docs/wake_transparency_tradeoffs.md
-	public static final OitPipelineSet WAKE_OIT_PIPELINES = buildWakeOitPipelines();
+	private static final Map<OitStage, RenderPipeline> WAKE_OIT_PIPELINES = buildWakeOitPipelines();
 	public static final RenderType WAKE_COLOR_RENDER_TYPE = buildWakeColorRenderType();
 
 	// Pass 2: depth-only — ALPHA_CUTOUT discards low-alpha pixels, survivors write depth but no color
@@ -70,47 +81,58 @@ public class WakesClient implements ClientModInitializer {
 	public static final RenderPipeline WAKE_PIPELINE = buildWakePipeline();
 	public static final RenderType WAKE_RENDER_TYPE = buildWakeRenderType();
 
-	private static RenderPipeline buildWakeColorPipeline() {
-		return RenderPipelines.register(
-			RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
-				.withLocation(Identifier.fromNamespaceAndPath("wakes", "pipeline/entity_translucent_wake_color"))
-				.withShaderDefine("PER_FACE_LIGHTING")
-				.withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-				.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-				.withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
-				.withCull(false)
-				.build()
-		);
-	}
-
-	// Mirrors vanilla's OIT_ENTITY set, minus OIT_ENTITY_SNIPPET's ALPHA_CUTOUT 0.1 so faint wake keeps fading
-	private static OitPipelineSet buildWakeOitPipelines() {
-		RenderPipeline.Builder base = RenderPipeline.builder()
+	// Mirrors vanilla's per-face-lit entity pipeline (RenderPipelines.entity), minus its ALPHA_CUTOUT 0.1
+	// so faint wake keeps fading
+	private static RenderPipeline.Builder wakeEntityBuilder() {
+		return RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+				.withBindGroupLayout(BindGroupLayouts.PROJECTION)
 				.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
 				.withBindGroupLayout(BindGroupLayouts.FOG)
-				.withBindGroupLayout(BindGroupLayouts.LIGHTING)
-				.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
 				.withVertexShader("core/entity")
 				.withFragmentShader("core/entity")
 				.withVertexBinding(0, DefaultVertexFormat.ENTITY)
 				.withPrimitiveTopology(PrimitiveTopology.QUADS)
-				.withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+				.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+				.withBindGroupLayout(BindGroupLayouts.LIGHTING)
+				.withShaderDefine("PER_FACE_LIGHTING")
 				.withCull(false);
-		OitPipelineSet set = OitPipelineSet.builder("wakes_wake", base)
-				.withAccumulateModifier(builder -> builder
-						.withShaderDefine("PER_FACE_LIGHTING")
-						.withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-						.withBindGroupLayout(BindGroupLayouts.SAMPLER2))
+	}
+
+	// Overlay (Sampler1) and lightmap (Sampler2), only bound where color is actually written
+	private static RenderPipeline.Builder withColorOutput(RenderPipeline.Builder builder) {
+		return builder.withBindGroupLayout(BindGroupLayouts.SAMPLER1)
+				.withBindGroupLayout(BindGroupLayouts.SAMPLER2);
+	}
+
+	private static RenderPipeline buildWakeColorPipeline(@Nullable OitStage stage) {
+		RenderPipeline.Builder builder = wakeEntityBuilder();
+		String prefix = "";
+		if (stage == null) {
+			withColorOutput(builder)
+					.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+					.withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false));
+		} else {
+			prefix = "oit_" + stage.name().toLowerCase(Locale.ROOT) + "_";
+			switch (stage) {
+				case DEPTH_BOUNDS -> builder.withSnippet(RenderPipelines.OIT_DEPTH_BOUNDS_SNIPPET);
+				case TRANSMITTANCE -> builder.withSnippet(RenderPipelines.OIT_TRANSMITTANCE_SNIPPET);
+				case ACCUMULATE -> withColorOutput(builder.withSnippet(RenderPipelines.OIT_ACCUMULATE_SNIPPET));
+			}
+		}
+		return builder.withLocation(Identifier.fromNamespaceAndPath("wakes", "pipeline/" + prefix + "entity_translucent_wake_color"))
 				.build();
-		RenderPipelines.register(set.depthBoundsPipeline());
-		RenderPipelines.register(set.transmittancePipeline());
-		RenderPipelines.register(set.accumulatePipeline());
-		return set;
+	}
+
+	private static Map<OitStage, RenderPipeline> buildWakeOitPipelines() {
+		Map<OitStage, RenderPipeline> pipelines = new EnumMap<>(OitStage.class);
+		for (OitStage stage : OitStage.values()) {
+			pipelines.put(stage, buildWakeColorPipeline(stage));
+		}
+		return pipelines;
 	}
 
 	private static RenderType buildWakeColorRenderType() {
-		RenderSetup setup = RenderSetup.builder(WAKE_COLOR_PIPELINE)
-				.setOitPipelines(WAKE_OIT_PIPELINES)
+		RenderSetup setup = RenderSetup.builder(stage -> stage == null ? WAKE_COLOR_PIPELINE : WAKE_OIT_PIPELINES.get(stage))
 				.withTexture("Sampler0", WakeTextureAtlas.ATLAS_ID)
 				.useLightmap()
 				.useOverlay()
@@ -119,21 +141,16 @@ public class WakesClient implements ClientModInitializer {
 	}
 
 	private static RenderPipeline buildWakePipeline() {
-		return RenderPipelines.register(
-			RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
-					.withLocation(Identifier.fromNamespaceAndPath("wakes", "pipeline/entity_translucent_wake"))
-					.withShaderDefine("ALPHA_CUTOUT", WAKE_DEPTH_CUTOUT)
-					.withShaderDefine("PER_FACE_LIGHTING")
-					.withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-					.withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_NONE))
-					// .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-					.withCull(false)
-					.build()
-		);
+		return withColorOutput(wakeEntityBuilder())
+				.withLocation(Identifier.fromNamespaceAndPath("wakes", "pipeline/entity_translucent_wake"))
+				.withShaderDefine("ALPHA_CUTOUT", WAKE_DEPTH_CUTOUT)
+				.withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_NONE))
+				.withDepthStencilState(DepthStencilState.DEFAULT)
+				.build();
 	}
 
 	private static RenderType buildWakeRenderType() {
-		RenderSetup setup = RenderSetup.builder(WAKE_PIPELINE)
+		RenderSetup setup = RenderSetup.nonOitBuilder(WAKE_PIPELINE)
 				.withTexture("Sampler0", WakeTextureAtlas.ATLAS_ID)
 				.useLightmap()
 				.useOverlay()
@@ -184,7 +201,7 @@ public class WakesClient implements ClientModInitializer {
 				OcclusionDimensionsManager.ID, new OcclusionDimensionsManager());
 
 		SplashPlaneRenderer.initSplashPlane();
-        DebugScreenEntries.register(
+        Registry.register(BuiltInClientRegistries.DEBUG_SCREEN_ENTRY,
                 Identifier.fromNamespaceAndPath("wakes", "debug_entry"),
                 new WakesDebugInfo());
 

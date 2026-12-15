@@ -23,7 +23,7 @@ public class SliderHandle implements Comparable<SliderHandle> {
 
     protected boolean setValue(float value) {
         double d = this.value;
-        this.value = (float) Mth.clamp(value, 0.0, 1.0);
+        this.value = (float) Math.clamp(value, 0.0, 1.0);
         return d != this.value;
     }
 

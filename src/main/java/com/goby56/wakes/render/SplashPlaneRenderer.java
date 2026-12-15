@@ -12,7 +12,7 @@ import io.github.jdiemke.triangulation.DelaunayTriangulator;
 import io.github.jdiemke.triangulation.NotEnoughPointsException;
 import io.github.jdiemke.triangulation.Triangle2D;
 import io.github.jdiemke.triangulation.Vector2D;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -40,11 +40,11 @@ public class SplashPlaneRenderer implements LevelRenderEvents.CollectSubmits {
     private static final double SQRT_8 = Math.sqrt(8);
 
     @Override
-    public void collectSubmits(LevelRenderContext context) {
+    public void collectSubmits(LevelSubmitContext context) {
         renderAll(context);
     }
 
-    private void renderAll(LevelRenderContext context) {
+    private void renderAll(LevelSubmitContext context) {
         if (WakeHandler.getInstance().isEmpty()) {
             return;
         }
@@ -63,7 +63,7 @@ public class SplashPlaneRenderer implements LevelRenderEvents.CollectSubmits {
         WakesDebugInfo.splashPlanes = planes.size();
     }
 
-    private static CustomGeometryRenderer planeGeometry(List<SplashPlaneParticle> planes, LevelRenderContext context, float alpha) {
+    private static CustomGeometryRenderer planeGeometry(List<SplashPlaneParticle> planes, LevelSubmitContext context, float alpha) {
         return (pose, vc) -> {
             for (SplashPlaneParticle particle : planes) {
                 SplashPlaneRenderer.render(particle.owner, particle, context, new PoseStack(), vc, alpha);
@@ -72,7 +72,7 @@ public class SplashPlaneRenderer implements LevelRenderEvents.CollectSubmits {
     }
 
 
-    public static <T extends Entity> void render(T entity, SplashPlaneParticle splashPlane, LevelRenderContext context, PoseStack matrices, VertexConsumer vc, float alpha) {
+    public static <T extends Entity> void render(T entity, SplashPlaneParticle splashPlane, LevelSubmitContext context, PoseStack matrices, VertexConsumer vc, float alpha) {
         if (WakesConfig.disableMod || !WakesUtils.getEffectRuleFromSource(entity).renderPlanes) {
             return;
         }

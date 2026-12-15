@@ -5,6 +5,7 @@ import com.goby56.wakes.config.enums.Resolution;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.resources.Identifier;
 
 import java.util.Arrays;
@@ -43,7 +44,8 @@ public class WakeTextureAtlas {
         dynamicTexture = new BetterDynamicTexture(name, nativeImage);
         // Register with the texture manager so RenderType can bind it by Identifier
         // (this makes wakes render through the game's buffer system -> works under shaders/Iris)
-        Minecraft.getInstance().getTextureManager().register(ATLAS_ID, dynamicTexture);
+        Minecraft.getInstance().getTextureManager().registerProvider(ATLAS_ID,
+                new ExternalTextureProvider(dynamicTexture, (id, dir) -> {}));
     }
 
     public void setResolution(int wakeNodeRes) {

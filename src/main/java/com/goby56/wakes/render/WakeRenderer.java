@@ -9,7 +9,7 @@ import com.goby56.wakes.debug.WakesDebugInfo;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -33,11 +33,11 @@ public class WakeRenderer implements LevelRenderEvents.CollectSubmits {
     }
 
     @Override
-    public void collectSubmits(LevelRenderContext context) {
+    public void collectSubmits(LevelSubmitContext context) {
         submit(context);
     }
 
-    private void submit(LevelRenderContext context) {
+    private void submit(LevelSubmitContext context) {
         if (WakesConfig.disableMod) {
             return;
         }

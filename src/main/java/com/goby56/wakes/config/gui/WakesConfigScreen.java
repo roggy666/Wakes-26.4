@@ -25,8 +25,8 @@ public class WakesConfigScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        super.extractRenderState(context);
         context.centeredText(this.font, this.title.getString(), this.width / 2, this.height / 4 + 20, 0xFFFFFFFF);
     }
 

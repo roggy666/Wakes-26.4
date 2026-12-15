@@ -6,13 +6,19 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.GpuFormat;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.renderer.texture.TextureHandle;
 
 import java.nio.ByteBuffer;
 import java.util.function.Supplier;
 
-public class BetterDynamicTexture extends AbstractTexture {
-    private NativeImage pixels;
+public class BetterDynamicTexture implements TextureHandle, AutoCloseable {
+    private final NativeImage pixels;
+    private GpuTexture texture;
+    private GpuTextureView textureView;
+    private GpuSampler sampler;
 
     public BetterDynamicTexture(Supplier<String> supplier, NativeImage nativeImage) {
         this.pixels = nativeImage;
@@ -26,13 +32,27 @@ public class BetterDynamicTexture extends AbstractTexture {
         this.textureView = gpuDevice.createTextureView(this.texture);
     }
 
+    @Override
+    public GpuTextureView textureView() {
+        return this.textureView;
+    }
+
+    @Override
+    public GpuSampler sampler() {
+        return this.sampler;
+    }
+
+    public GpuTexture getTexture() {
+        return this.texture;
+    }
+
     // uploads just the given sub-rectangle instead of the whole atlas, since only a few
     // node-sized regions actually change per frame outside of a real simulation tick
     public void uploadRegion(NativeImage region, int x, int y) {
         if (this.texture != null) {
-            RenderSystem.getDevice().createCommandEncoder().writeToTexture(this.texture, region, 0, 0, x, y);
+            region.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), this.texture, 0, 0, x, y);
         } else {
-            WakesClient.LOGGER.warn("Trying to upload disposed texture {}", this.getTexture().getLabel());
+            WakesClient.LOGGER.warn("Trying to upload disposed wake atlas texture");
         }
     }
 
@@ -45,12 +65,20 @@ public class BetterDynamicTexture extends AbstractTexture {
             buf.rewind();
             RenderSystem.getDevice().createCommandEncoder().writeToTexture(this.texture, buf, 0, 0, 0, 0, source.getWidth(), rows);
         } else {
-            WakesClient.LOGGER.warn("Trying to upload disposed texture {}", this.getTexture().getLabel());
+            WakesClient.LOGGER.warn("Trying to upload disposed wake atlas texture");
         }
     }
 
+    @Override
     public void close() {
         this.pixels.close();
-        super.close();
+        if (this.textureView != null) {
+            this.textureView.close();
+            this.textureView = null;
+        }
+        if (this.texture != null) {
+            this.texture.close();
+            this.texture = null;
+        }
     }
 }

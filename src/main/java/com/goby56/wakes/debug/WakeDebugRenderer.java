@@ -10,12 +10,12 @@ import com.goby56.wakes.simulation.WakeChunk;
 import com.goby56.wakes.simulation.WakeHandler;
 import com.goby56.wakes.simulation.WakeNode;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.entity.Entity;
@@ -63,7 +63,7 @@ public class WakeDebugRenderer {
         }
     }
 
-    public static void addOcclusionZoneGizmos(LevelRenderContext context) {
+    public static void addOcclusionZoneGizmos(LevelSubmitContext context) {
         if (!WakesConfig.drawOcclusionZones) return;
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
@@ -102,13 +102,13 @@ public class WakeDebugRenderer {
         return new Vec3(center.x + worldX, center.y, center.z + worldZ);
     }
 
-    public static void drawAtlasOverlay(GuiGraphicsExtractor context, DeltaTracker deltaTracker) {
+    public static void drawAtlasOverlay(GuiGraphicsExtractor context) {
         if (!WakesConfig.showAtlas) return;
 
         WakeHandler.getInstance().ifPresent(wh -> {
             WakeTextureAtlas atlas = wh.textureAtlas;
             int screenH = Minecraft.getInstance().getWindow().getScreenHeight();
-            context.blit(RenderPipelines.GUI_TEXTURED, WakeTextureAtlas.ATLAS_ID,
+            context.blit(GuiPipeline.TEXTURED, WakeTextureAtlas.ATLAS_ID,
                     0, 0, 0, 0,
                     screenH, screenH,
                     atlas.resolution, atlas.resolution,

@@ -52,9 +52,9 @@ public class WakesUtils {
         // Warm block light, neutral sky light, with an ambient floor so wakes stay
         // visible at night / in caves rather than fading to black.
         float floor = 0.2f;
-        float r = Mth.clamp(blockB * 1.00f + skyB + floor, 0f, 1f);
-        float g = Mth.clamp(blockB * 0.92f + skyB + floor, 0f, 1f);
-        float b = Mth.clamp(blockB * 0.80f + skyB + floor, 0f, 1f);
+        float r = Math.clamp(blockB * 1.00f + skyB + floor, 0f, 1f);
+        float g = Math.clamp(blockB * 0.92f + skyB + floor, 0f, 1f);
+        float b = Math.clamp(blockB * 0.80f + skyB + floor, 0f, 1f);
 
         int ri = (int) (r * 255f);
         int gi = (int) (g * 255f);
@@ -73,7 +73,7 @@ public class WakesUtils {
     private static int lerpChannel(int c00, int c10, int c01, int c11, int shift, float fx, float fy) {
         float top = Mth.lerp(fx, (c00 >> shift) & 0xFF, (c10 >> shift) & 0xFF);
         float bottom = Mth.lerp(fx, (c01 >> shift) & 0xFF, (c11 >> shift) & 0xFF);
-        return Mth.clamp((int) Mth.lerp(fy, top, bottom), 0, 255);
+        return Math.clamp((int) Mth.lerp(fy, top, bottom), 0, 255);
     }
 
     public static void placeFallSplash(Entity entity) {
